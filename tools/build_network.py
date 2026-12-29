@@ -36,7 +36,8 @@ def split(s):
     th, _, en = (s or '').partition(';')
     # some names start with a stray Thai tone or vowel mark
     f = lambda v: re.sub('^[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]+', '', ' '.join(v.split()))
-    return f(th), f(en)
+    th, en = f(th), f(en)
+    return th, '' if en == '-' else en
 
 
 def metres(a, b):
