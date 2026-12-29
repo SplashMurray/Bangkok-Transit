@@ -22,9 +22,11 @@ jobs:
         run: curl -fSL --retry 4 --retry-all-errors -m 600 -o /tmp/namtang.zip https://namtang-api.otp.go.th/download/namtang-gtfs.zip
       - name: Build network.bin
         run: python3 tools/build_network.py /tmp/namtang.zip app/src/main/assets/network.bin
+      - name: Work out walks between stops
+        run: bash tools/transfers.sh
       - name: Commit if it changed
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add app/src/main/assets/network.bin
+          git add app/src/main/assets/network.bin app/src/main/assets/transfers.bin
           git diff --cached --quiet || { git commit -m "Update transit data from Namtang"; git pull --rebase; git push; }

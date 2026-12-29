@@ -11,7 +11,9 @@ class CoreTest {
         private val net by lazy { Network.read(File("src/main/assets/network.bin").inputStream()) }
         private val raw by lazy { Places.read(File("src/main/assets/places.bin").inputStream()) }
         private val places by lazy { raw.withStops(net) }
-        private val router by lazy { Router(net, raw.river) }
+        private val router by lazy { Router(net, raw.river, streets, transfers) }
+        private val streets by lazy { WalkGraph.read(File("src/main/assets/walk.bin").inputStream()) }
+        private val transfers by lazy { Transfers.read(File("src/main/assets/transfers.bin").inputStream()) }
         private val centre = LatLon(13.7466, 100.5347)
     }
 
@@ -66,10 +68,32 @@ class CoreTest {
         assertTrue(found > 185)
     }
 
+    @Test fun walksFollowStreets() {
+        // Soi Ari to the BTS: down the soi, then along Phahon Yothin
+        val ari = router.plan(q(LatLon(13.7815, 100.5410), find("Chatuchak Market"), 9)).first { j -> j.rides.any { it.route.mode == Mode.METRO } }
+        val walk = router.directions(ari.legs.first() as WalkLeg)
+        assertTrue(walk.exact)
+        assertTrue(walk.steps.any { it.text.contains("Phahon Yothin") || it.text.contains("Ari") })
+        assertTrue(walk.points.zipWithNext { a, b -> Geo.metres(a, b) }.sum() > Geo.metres(walk.points.first(), walk.points.last()))
+        assertEquals("the transfer table was built for this feed", net.feedVersion, transfers.feedVersion)
+        assertEquals(net.stops.size, transfers.to.size)
+
+        val r = Random(3); val c = raw.all.filter { it.lat in 13.6..13.9 && it.lon in 100.4..100.7 }
+        var n = 0; var exact = 0
+        repeat(150) {
+            for (j in router.plan(q(c[r.nextInt(c.size)].pos, c[r.nextInt(c.size)].pos, 10)).take(2)) for (l in j.legs) if (l is WalkLeg && l.metres > 15) {
+                val w = router.directions(l); n++
+                if (w.exact) { exact++; assertTrue("${l.metres} against ${w.metres}", kotlin.math.abs(l.metres - w.metres) < l.metres * 0.05 + 10) }
+            }
+        }
+        println("walks on real streets: $exact of $n")
+        assertTrue(exact >= n * 0.99)
+    }
+
     @Test fun addedSongthaewIsUsed() {
         val stops = listOf(CustomStop("Pier", 13.6990, 100.5640), CustomStop("Middle", 13.6890, 100.5610), CustomStop("Temple", 13.6780, 100.5580))
         val n = net.plus(listOf(CustomRoute("x", "Bang Krachao", stops)))
-        val js = Router(n, raw.river).plan(q(LatLon(13.6988, 100.5641), LatLon(13.6782, 100.5581), 9))
+        val js = Router(n, raw.river, streets, transfers).plan(q(LatLon(13.6988, 100.5641), LatLon(13.6782, 100.5581), 9))
         assertTrue(js.any { j -> j.rides.any { it.route.mode == Mode.CUSTOM } })
     }
 }

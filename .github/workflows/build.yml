@@ -6,7 +6,7 @@ on:
     paths-ignore: ["**.md", tools/**, .github/workflows/update-streets.yml, .github/workflows/try.yml]
   workflow_dispatch:
   workflow_run:
-    workflows: [Update transit data]
+    workflows: [Update transit data, Update walking map]
     types: [completed]
 
 permissions:

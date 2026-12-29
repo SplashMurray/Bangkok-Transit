@@ -265,10 +265,7 @@ private fun Detail(m: AppModel, j: Journey) {
         }
         items(j.legs) { l ->
             when (l) {
-                is WalkLeg -> if (l.metres > 15) Step(null, clock(l.start)) {
-                    Text("Walk ${dist(l.metres)}", style = MaterialTheme.typography.titleSmall)
-                    Text("About ${mins(l.end - l.start)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                is WalkLeg -> if (l.metres > 15) Step(null, clock(l.start)) { Walk(m, l) }
                 is RideLeg -> {
                     var openStops by remember(l) { mutableStateOf(false) }
                     val a = net.stops[l.pattern.stops[l.fromIx]]; val b = net.stops[l.pattern.stops[l.toIx]]
@@ -299,6 +296,62 @@ private fun Detail(m: AppModel, j: Journey) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
         }
     }
+}
+
+/** A walk, with a line for each thing to do. Tapping one shows it on the map. */
+@Composable
+private fun Walk(m: AppModel, l: WalkLeg) {
+    val c = LocalContext.current
+    val w = m.walks[l]
+    var open by remember(l) { mutableStateOf(true) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Walk ${dist(l.metres)}", style = MaterialTheme.typography.titleSmall)
+            Text("About ${mins(l.end - l.start)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton({ walkInMaps(c, l) }) { Icon(Icons.Filled.Map, "Walk this part with Google Maps") }
+        IconButton({ open = !open }) { Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Hide directions" else "Show directions") }
+    }
+    if (!open || w == null) return
+    val here = m.me?.let { me -> w.steps.filter { it.points.size > 1 }.minByOrNull { away(me, it.points) }?.takeIf { away(me, it.points) < 30 } }
+    for (s in w.steps) {
+        val on = s === m.step || s === here
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClickLabel = "Show on the map") { m.focus(s) }.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(turnIcon(s.turn), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(s.text, style = MaterialTheme.typography.bodyMedium)
+                if (s.thai.isNotEmpty()) Text(s.thai, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (s === here) Text("You're here", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (s.metres > 0) Text(dist(s.metres), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private fun walkInMaps(c: Context, l: WalkLeg) = open(c, Uri.parse(
+    "https://www.google.com/maps/dir/?api=1&origin=${l.from.lat},${l.from.lon}&destination=${l.to.lat},${l.to.lon}&travelmode=walking"))
+
+/** Metres from a point to a line. */
+private fun away(p: LatLon, line: List<LatLon>) = line.zipWithNext { a, b ->
+    val dx = (b.lon - a.lon) * 0.9712; val dy = b.lat - a.lat; val l2 = dx * dx + dy * dy
+    val t = if (l2 == 0.0) 0.0 else (((p.lon - a.lon) * 0.9712 * dx + (p.lat - a.lat) * dy) / l2).coerceIn(0.0, 1.0)
+    Geo.metres(p.lat, p.lon, a.lat + dy * t, a.lon + (b.lon - a.lon) * t)
+}.min()
+
+private fun turnIcon(t: Turn): ImageVector = when (t) {
+    Turn.START -> Icons.AutoMirrored.Filled.DirectionsWalk
+    Turn.STRAIGHT -> Icons.Filled.Straight
+    Turn.SLIGHT_LEFT -> Icons.Filled.TurnSlightLeft
+    Turn.LEFT -> Icons.Filled.TurnLeft
+    Turn.SLIGHT_RIGHT -> Icons.Filled.TurnSlightRight
+    Turn.RIGHT -> Icons.Filled.TurnRight
+    Turn.BACK -> Icons.Filled.UTurnLeft
+    Turn.BRIDGE, Turn.STAIRS, Turn.UNDERPASS -> Icons.Filled.Stairs
+    Turn.CROSSING -> Icons.Filled.Traffic
+    Turn.EXIT -> Icons.Filled.MeetingRoom
+    Turn.ARRIVE -> Icons.Filled.Place
 }
 
 private fun thai(th: String, en: String) = if (th.isNotEmpty() && th != en) "  $th" else ""

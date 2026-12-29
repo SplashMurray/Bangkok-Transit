@@ -32,6 +32,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val store = Store(File(app.filesDir, "songthaews.json"))
     private var base: Network? = null
+    private var streets: WalkGraph? = null
+    private var transfers: Transfers? = null
+    private var walkJob: Job? = null
     private var basePlaces: Places? = null
     private var job: Job? = null
     private var searchJob: Job? = null
@@ -54,6 +57,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var journeys by mutableStateOf<List<Journey>?>(null); private set
     var shown by mutableStateOf<Journey?>(null)
     var opened by mutableStateOf(false)
+    /** Street-by-street walks for the journey on show. */
+    var walks by mutableStateOf<Map<WalkLeg, WalkPath>>(emptyMap()); private set
+    var step by mutableStateOf<WalkStep?>(null)
+    var flyClose = false
     var tooFar by mutableStateOf(false); private set
 
     var me by mutableStateOf<LatLon?>(null); private set
@@ -73,6 +80,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     Triple(Network.read(a.open("network.bin")), Places.read(a.open("places.bin")), store.load())
                 }
                 base = n; basePlaces = p; songthaews = s
+                withContext(Dispatchers.IO) {
+                    streets = WalkGraph.read(app.assets.open("walk.bin"))
+                    transfers = Transfers.read(app.assets.open("transfers.bin"))
+                }
                 rebuild()
             } catch (e: Exception) {
                 loadError = "The transit data could not be read. Reinstalling the app should fix it.\n\n$e"
@@ -84,7 +95,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val n = base ?: return; val p = basePlaces ?: return; val s = songthaews
         val (r, pl) = withContext(Dispatchers.Default) {
             val net = n.plus(s)
-            Router(net, p.river) to p.withStops(net)
+            Router(net, p.river, streets, transfers) to p.withStops(net)
         }
         router = r; places = pl
         plan()
@@ -173,7 +184,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val q = Query(a.pos, b.pos, num(day), day.dayOfWeek.value - 1, num(day.minusDays(1)), secs, modes)
             val js = withContext(Dispatchers.Default) { r.plan(q) }
             tooFar = js.isEmpty() && withContext(Dispatchers.Default) { r.near(a.pos, 1500.0).isEmpty() || r.near(b.pos, 1500.0).isEmpty() }
-            journeys = js; shown = js.firstOrNull(); planning = false
+            journeys = js; shown = js.firstOrNull(); planning = false; trace(shown, r)
             flyTo = listOf(a.pos, b.pos) + extent(shown, r.net)
         }
     }
@@ -181,8 +192,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Every stop used, so the whole trip fits on screen. */
     private fun extent(j: Journey?, net: Network) = j?.rides.orEmpty().flatMap { l -> (l.fromIx..l.toIx).map { net.stops[l.pattern.stops[it]].pos } }
 
+    private fun trace(j: Journey?, r: Router) {
+        walkJob?.cancel()
+        walks = emptyMap(); step = null
+        val legs = j?.legs?.filterIsInstance<WalkLeg>()?.filter { it.metres > 15 } ?: return
+        walkJob = viewModelScope.launch { walks = withContext(Dispatchers.Default) { legs.associateWith { r.directions(it) } } }
+    }
+
+    fun focus(s: WalkStep) { step = s; flyClose = true; flyTo = s.points }
+
+    /** Live position. Moves the dot, but never replans the journey being followed. */
+    fun track(p: LatLon) {
+        me = p
+        val f = from
+        if (to == null && (f == null || f.isMe)) from = Spot("My location", "", p, true)
+    }
+
     fun show(j: Journey) {
         shown = j
+        router?.let { trace(j, it) }
         val a = from; val b = to; val r = router
         if (a != null && b != null && r != null) flyTo = listOf(a.pos, b.pos) + extent(j, r.net)
     }
@@ -190,12 +218,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---- where things are
     fun located(p: LatLon, centre: Boolean) {
         me = p
-        if (from == null || from?.isMe == true) {
+        if (!opened && (from == null || from?.isMe == true)) {
             val had = from
             from = Spot("My location", "", p, true)
             if (to != null && (had == null || Geo.metres(had.pos, p) > 150)) plan()
         }
-        if (centre && to == null) flyTo = listOf(p)
+        if (centre && (to == null || opened)) { flyClose = opened; flyTo = listOf(p) }
     }
 
     fun dropPin(p: LatLon) {

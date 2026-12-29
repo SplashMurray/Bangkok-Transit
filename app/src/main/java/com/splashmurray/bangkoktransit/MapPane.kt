@@ -60,7 +60,7 @@ private fun tripFeatures(m: AppModel): List<JSONObject> {
     val j = m.shown
     if (j != null && net != null) {
         for (l in j.legs) when (l) {
-            is WalkLeg -> if (l.metres > 15) out += line(listOf(l.from, l.to), "t" to "walk")
+            is WalkLeg -> if (l.metres > 15) out += line(m.walks[l]?.points ?: listOf(l.from, l.to), "t" to "walk")
             is RideLeg -> {
                 val s = Shapes.slice(net, l.pattern, l.fromIx, l.toIx)
                 out += line(s, "t" to "ride", "c" to hex(readable(l.route.color)))
@@ -68,6 +68,9 @@ private fun tripFeatures(m: AppModel): List<JSONObject> {
                 out += feature("Point", pt(s.last()), "t" to "stop", "c" to hex(readable(l.route.color)))
             }
         }
+    }
+    m.step?.takeIf { m.opened }?.let { s ->
+        out += if (s.points.size > 1) line(s.points, "t" to "step") else feature("Point", pt(s.points[0]), "t" to "end", "c" to "#E65100")
     }
     m.editing?.let { r ->
         val ps = r.stops.map { LatLon(it.lat, it.lon) }
@@ -98,7 +101,9 @@ private fun addLayers(style: Style) {
     style.addLayer(LineLayer("ride", "trip").withFilter(kind("ride")).withProperties(
         lineColor(color), lineWidth(6f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
     style.addLayer(LineLayer("walk", "trip").withFilter(kind("walk")).withProperties(
-        lineColor(Color.parseColor("#546E7A")), lineWidth(4.5f), lineDasharray(arrayOf(0.1f, 1.8f)), lineCap(Property.LINE_CAP_ROUND)))
+        lineColor(Color.parseColor("#2F6FDE")), lineWidth(5f), lineDasharray(arrayOf(0.1f, 1.8f)), lineCap(Property.LINE_CAP_ROUND)))
+    style.addLayer(LineLayer("step", "trip").withFilter(kind("step")).withProperties(
+        lineColor(Color.parseColor("#E65100")), lineWidth(8f), lineOpacity(0.85f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
     style.addLayer(CircleLayer("stop", "trip").withFilter(kind("stop")).withProperties(
         circleColor(Color.WHITE), circleRadius(5f), circleStrokeColor(color), circleStrokeWidth(3f)))
     style.addLayer(CircleLayer("end", "trip").withFilter(kind("end")).withProperties(
@@ -169,7 +174,7 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
 
     val rail = remember(m.router) { m.router?.let { collection(railFeatures(it.net)) } }
     LaunchedEffect(style, rail) { if (rail != null) style?.getSourceAs<GeoJsonSource>("rail")?.setGeoJson(rail) }
-    val trip = remember(m.shown, m.editing, m.from, m.to, m.pin, m.me, m.router) { collection(tripFeatures(m)) }
+    val trip = remember(m.shown, m.walks, m.step, m.opened, m.editing, m.from, m.to, m.pin, m.me, m.router) { collection(tripFeatures(m)) }
     LaunchedEffect(style, trip) { style?.getSourceAs<GeoJsonSource>("trip")?.setGeoJson(trip) }
 
     val pb = with(density) { bottom.roundToPx() }
@@ -184,7 +189,7 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
         val spread = ps.maxOf { p -> Geo.metres(p, ps[0]) }
         if (ps.size == 1 || spread < 80) {
             mp.setPadding(0, pt, 0, pb)
-            mp.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(ps[0].lat, ps[0].lon), 15.0))
+            mp.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(ps[0].lat, ps[0].lon), if (m.flyClose) 17.5 else 15.0))
         } else {
             mp.setPadding(0, 0, 0, 0)
             // leave room only if the panels do not already fill the screen
@@ -192,6 +197,7 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
             mp.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), side, if (room) pt + side else side, side, if (room) pb + side else side))
         }
         m.flyTo = null
+        m.flyClose = false
     }
     AndroidView({ view }, modifier)
 }

@@ -200,7 +200,7 @@ fun AboutScreen(m: AppModel) {
             Text("Bangkok Transit ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.titleMedium)
             m.router?.net?.let { Text("Transit data version ${it.feedVersion}: ${it.stops.size} stops and ${it.routes.size} routes.") }
             Text("Times are estimates. Most services are listed by how often they run, so the app assumes you wait about half that long. It doesn't know about traffic, floods, holidays the data leaves out, or live vehicle positions.")
-            Text("Soi minibus and suburban routes are often run by songthaews. The official data doesn't say which vehicle you'll get. Walking distances are estimates too, so check the map for a crossing or footbridge.")
+            Text("Soi minibus and suburban routes are often run by songthaews. The official data doesn't say which vehicle you'll get. Walking directions follow OpenStreetMap, which can miss a closed gate, a blocked pavement or a new footbridge, so trust what you see.")
             Text("Routes and search work without a connection. The background map needs one, except for areas you've viewed recently.")
             HorizontalDivider()
             Text("Routes, stops and frequencies: Namtang, Office of Transport and Traffic Policy and Planning (OTP), Thailand, CC BY 4.0. Adapted for this app.")

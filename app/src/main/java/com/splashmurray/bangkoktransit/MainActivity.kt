@@ -22,8 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
+import androidx.core.location.LocationRequestCompat
 import androidx.core.os.CancellationSignal
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.splashmurray.bangkoktransit.core.LatLon
 import org.maplibre.android.MapLibre
 
@@ -71,17 +76,41 @@ private fun locate(c: Context, m: AppModel, centre: Boolean) {
     }
 }
 
+/** Keeps the position dot moving while the app is on screen, and only then. */
+@Suppress("MissingPermission")
+@Composable
+private fun Follow(c: Context, m: AppModel) {
+    val life = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(life) {
+        val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val hear = LocationListenerCompat { l -> if (!l.hasAccuracy() || l.accuracy < 100) m.track(LatLon(l.latitude, l.longitude)) }
+        val ask = LocationRequestCompat.Builder(3000).setMinUpdateDistanceMeters(4f).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).build()
+        fun start() {
+            val p = lm.getProviders(true)
+            val use = if ("fused" in p) listOf("fused") else p.filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
+            use.forEach { runCatching { LocationManagerCompat.requestLocationUpdates(lm, it, ask, hear, c.mainLooper) } }
+        }
+        val o = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) start() else if (e == Lifecycle.Event.ON_PAUSE) LocationManagerCompat.removeUpdates(lm, hear)
+        }
+        life.addObserver(o)
+        onDispose { life.removeObserver(o); LocationManagerCompat.removeUpdates(lm, hear) }
+    }
+}
+
 @Composable
 private fun Root(m: AppModel) {
     val context = LocalContext.current
+    var granted by remember { mutableStateOf(allowed(context)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        if (r.values.any { it }) locate(context, m, true) else m.message = "Without location, choose your start on the map or search for it"
+        if (r.values.any { it }) { granted = true; locate(context, m, true) } else m.message = "Without location, choose your start on the map or search for it"
     }
     val locateMe = {
         if (allowed(context)) locate(context, m, true)
         else ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     LaunchedEffect(Unit) { if (allowed(context)) locate(context, m, false) }
+    if (granted) Follow(context, m)
 
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(m.message) { m.message?.let { snack.showSnackbar(it); m.message = null } }
