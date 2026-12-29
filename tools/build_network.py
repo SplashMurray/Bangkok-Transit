@@ -15,6 +15,8 @@ MAGIC, VERSION = 0x424B4B54, 1                 # "BKKT"
 COLORS = {'metro': '2E7D32', 'train': '8D6E63', 'bus': '1565C0', 'van': 'AD1457',
           'minibus': '00897B', 'suburban': '6A1B9A', 'boat': '0277BD'}
 
+STATIONS = {'วัดพระศรีมหาธาตุ': 'Wat Phra Sri Mahathat'}
+
 
 def opener(src):
     if os.path.isdir(src):
@@ -32,7 +34,9 @@ def secs(t):
 def split(s):
     """Feed names look like 'Thai;English'."""
     th, _, en = (s or '').partition(';')
-    return ' '.join(th.split()), ' '.join(en.split())
+    # some names start with a stray Thai tone or vowel mark
+    f = lambda v: re.sub('^[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]+', '', ' '.join(v.split()))
+    return f(th), f(en)
 
 
 def metres(a, b):
@@ -169,8 +173,9 @@ def main(src, dst):
             c.append((sid, a, d))
         if len(c) < 2:
             continue
-        # physically impossible running times: hold road vehicles to 60 km/h, others to 130
-        cap = (130 if mode in ('metro', 'train', 'boat') else 60) / 3.6
+        # physically impossible running times: hold road vehicles to 40 km/h
+        # in a straight line (about 50 on the road), others to 130
+        cap = (130 if mode in ('metro', 'train', 'boat') else 40) / 3.6
         fixed, shift = [c[0]], 0
         for p, n in zip(c, c[1:]):
             need = metres(stops[p[0]], stops[n[0]]) / cap
@@ -205,11 +210,16 @@ def main(src, dst):
     for sid in used:
         if not blank(stops[sid]):
             grid[cell(stops[sid])].append(sid)
-    names, unmarked = {}, set()
+    names, unmarked, bare = {}, set(), []
     for sid in used:
         s = stops[sid]
         if not blank(s):
-            names[sid] = (s[2], s[3] or s[2])
+            th, en = s[2], s[3] or s[2]
+            if en.upper() in ('MRT', 'BTS', 'ARL', 'SRT'):      # English name left unfinished in the feed
+                bare.append(th)
+                en = STATIONS.get(th.split(' ', 1)[-1].split('(')[0].strip(), th)
+                en = en if en == th else s[3].upper() + ' ' + en
+            names[sid] = (th, en)
             continue
         unmarked.add(sid)
         cx, cy = cell(s)
@@ -279,6 +289,7 @@ def main(src, dst):
     print(f"feed {info.get('feed_version')}: {len(used)} stops, {len(rids)} routes, {len(patterns)} patterns, "
           f"{npts} shape points, {len(w.b) / 1e6:.1f} MB")
     print('routes by mode:', dict(collections.Counter(classify(routes[r]) for r in rids)))
+    print('station names completed:', bare)
     print('route types/agencies/descriptions:')
     for k, v in collections.Counter((routes[r]['route_type'], agencies.get(routes[r]['agency_id'], ('', '?'))[1][:44],
                                      split(routes[r]['route_desc'])[1][:44] if routes[r]['route_type'] == '3' else routes[r]['route_short_name'][:30])
