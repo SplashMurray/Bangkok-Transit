@@ -112,6 +112,7 @@ class Guide(
     private val trail = ArrayDeque<Fix>()
     private var speed = 0.0
     private var carriedOn = false
+    private var astray = false
 
     private val say = ArrayList<String>()
 
@@ -145,7 +146,7 @@ class Guide(
     fun next(): List<String> { if (!done) { ix++; enter(false) }; return flush() }
 
     private fun enter(first: Boolean) {
-        offCount = 0; progress = 0.0; told.clear(); stretch.clear(); boarded = false; warned = false; carriedOn = false
+        offCount = 0; progress = 0.0; told.clear(); stretch.clear(); boarded = false; warned = false; carriedOn = false; astray = false
         when (val l = leg()) {
             null -> { done = true; say += "You've arrived at $destName." }
             is WalkLeg -> {
@@ -211,7 +212,8 @@ class Guide(
         val left = Geo.metres(f.pos, end)
         if (left < 18 + slop / 2 && (track.length - at < 45 || left < 12)) { ix++; quietUntil = f.time + 45_000; enter(false); return }
 
-        if (away > 28 + slop) {
+        astray = away > 28 + slop
+        if (astray) {
             // faster than anyone walks: still on board, so directions on foot would be nonsense
             if (speed > 4) {
                 offCount = 0
@@ -250,7 +252,7 @@ class Guide(
     }
 
     private fun reroute(l: WalkLeg, f: Fix) {
-        offCount = 0; quietUntil = f.time + COOL_MS
+        offCount = 0; quietUntil = f.time + COOL_MS; astray = false
         val remaining = track.length - progress
         val rough = (Geo.metres(f.pos, l.to) * 1.4).toInt() + 50
         val trial = WalkLeg(l.start, l.end, f.pos, l.to, rough, -1, l.toStop)
@@ -332,7 +334,7 @@ class Guide(
                 val s = if (set || next >= w.steps.size) w.steps[now] else w.steps[next]
                 val d = if (set) "Then in ${far((stepAt.getOrElse(next) { track.length }) - progress)}" else if (next < w.steps.size) "In ${far(stepAt[next] - progress)}" else ""
                 State(journey, walks.toMap(), l, w.steps[now], s.turn, s.text, s.thai,
-                    "$d  ·  ${far(max(0.0, track.length - progress))} to ${if (l.toStop >= 0) name(l.toStop) else destName}", left, false, false, here)
+                    if (astray) "You're off the route. Finding another way if you keep going." else "$d  ·  ${far(max(0.0, track.length - progress))} to ${if (l.toStop >= 0) name(l.toStop) else destName}", left, false, false, here)
             }
             is RideLeg -> {
                 val name = name(l.pattern.stops[l.toIx]); val th = router.net.stops[l.pattern.stops[l.toIx]].nameTh
