@@ -244,8 +244,13 @@ fun label(r: Route): String = when {
     r.mode == Mode.METRO && r.agency.startsWith("Bangkok Mass Transit") -> "BTS ${r.shortName}"
     r.mode == Mode.METRO && r.shortName == "Red" -> r.nameEn
     r.mode == Mode.METRO && r.shortName != "ARL" -> "MRT ${r.shortName}"
+    r.mode == Mode.BOAT -> BOATS.firstOrNull { it.first in r.shortName || it.first in r.nameTh }?.second ?: r.shortName
     else -> r.shortName
 }
+
+private val BOATS = listOf("แสนแสบ" to "Saen Saep boat", "ข้ามฟาก" to "Cross-river ferry", "ธงเขียวเหลือง" to "Green-yellow flag boat",
+    "ธงส้ม" to "Orange flag boat", "ธงเหลือง" to "Yellow flag boat", "ธงแดง" to "Red flag boat", "ไม่มีธง" to "Local river boat",
+    "ผดุงกรุงเกษม" to "Phadung Krung Kasem boat", "ภาษีเจริญ" to "Phasi Charoen boat")
 
 @Composable
 private fun Detail(m: AppModel, j: Journey) {
@@ -305,7 +310,7 @@ private fun Walk(m: AppModel, l: WalkLeg) {
     val w = m.walks[l]
     var open by remember(l) { mutableStateOf(true) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Show this walk on the map") { w?.let { m.step = null; m.flyTo = it.points } }.padding(vertical = 4.dp)) {
             Text("Walk ${dist(l.metres)}", style = MaterialTheme.typography.titleSmall)
             Text("About ${mins(l.end - l.start)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

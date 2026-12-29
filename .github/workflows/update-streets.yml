@@ -12,12 +12,17 @@ on:
 permissions:
   contents: write
 
+# one at a time: both write transfers.bin
+concurrency:
+  group: data
+
 jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with: { ref: main }
       - run: sudo apt-get install -yq osmium-tool && pip install -q osmium
       - name: Download OpenStreetMap for Thailand
         run: curl -fSL --retry 4 --retry-all-errors -o /tmp/th.osm.pbf https://download.geofabrik.de/asia/thailand-latest.osm.pbf
