@@ -16,8 +16,9 @@ def nodes():
     return [(m[1], m[2], tuple(map(int, m.groups()[2:]))) for m in re.finditer(r'text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)]
 def tap(what, wait=2.0, tries=6):
     for _ in range(tries):
-        for t, d, (a, b, c, e) in nodes():
-            if what.lower() in t.lower() or what.lower() in d.lower():
+        hits = [n for n in nodes() if what.lower() in n[0].lower() or what.lower() in n[1].lower()]
+        exact = [n for n in hits if what in n[:2]]
+        for t, d, (a, b, c, e) in (exact or hits)[:1]:
                 sh(f'input tap {(a + c) // 2} {(b + e) // 2}'); time.sleep(wait); return True
         time.sleep(1.5)
     problems.append('could not find: ' + what); print(problems[-1], flush=True); shot('missing-' + re.sub(r'\W+', '-', what)); return False
@@ -29,7 +30,7 @@ adb('emu', 'geo', 'fix', '100.5347', '13.7466')
 sh('settings put system screen_off_timeout 1800000')
 w, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
 print('screen', w, h, sh('wm density'))
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(20)
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(30)
 shot('01-home')
 tap('From:'); sh('input text siam%sparagon'); time.sleep(3); tap('Siam Paragon', 3); shot('01b-start')
 tap('To:'); sh('input text khaosan'); time.sleep(3); shot('02-search')
