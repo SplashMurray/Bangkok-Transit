@@ -90,6 +90,53 @@ class CoreTest {
         assertTrue(exact >= n * 0.99)
     }
 
+    /** Walks a line at a steady pace, reporting a slightly wrong position every two seconds. */
+    private class Walker(val g: Guide) {
+        var t = 0L; val heard = ArrayList<String>(); private val r = Random(5)
+        fun along(ps: List<LatLon>, mps: Double, until: () -> Boolean = { false }) {
+            var i = 0; var a = ps[0]; var need = mps * 2
+            while (i < ps.size - 1) {
+                val d = Geo.metres(a, ps[i + 1])
+                if (d < need) { need -= d; a = ps[++i]; continue }
+                a = LatLon(a.lat + (ps[i + 1].lat - a.lat) * need / d, a.lon + (ps[i + 1].lon - a.lon) * need / d); need = mps * 2
+                at(a); if (until()) return
+            }
+            at(ps.last())
+        }
+        fun at(p: LatLon) { t += 2000; heard += g.update(Fix(LatLon(p.lat + r.nextDouble(-5e-5, 5e-5), p.lon + r.nextDouble(-5e-5, 5e-5)), 10.0, t)) }
+        fun go(j: Journey, net: Network, router: Router) {
+            for (l in j.legs) when (l) {
+                is WalkLeg -> { if (l.metres > 15) along(router.directions(l).points, 1.2); repeat(10) { at(l.to) } }
+                is RideLeg -> along(Shapes.slice(net, l.pattern, l.fromIx, l.toIx), 8.0)
+            }
+        }
+    }
+
+    private fun guided(a: LatLon, b: LatLon): Pair<Guide, Journey> {
+        val j = router.plan(q(a, b, 10)).first()
+        return Guide(router, j, "the market") { router.plan(q(it, b, 10)).firstOrNull() } to j
+    }
+
+    @Test fun guidanceFollowsAndReroutes() {
+        val a = LatLon(13.7815, 100.5410); val b = find("Chatuchak Market")
+        val (g, j) = guided(a, b)
+        val w = Walker(g); w.heard += g.begin(); w.go(j, net, router)
+        println(w.heard.joinToString("\n"))
+        assertTrue(g.state().finished)
+        assertTrue(w.heard.none { it.startsWith("Rerouting") })
+        assertTrue(w.heard.any { it.startsWith("Get off here") })
+        assertTrue("no Thai script for an English voice", w.heard.none { s -> s.any { it.code in 0x0E00..0x0E7F } })
+
+        // set off the wrong way
+        val (g2, _) = guided(a, b)
+        val w2 = Walker(g2); g2.begin()
+        val wrong = router.directions(WalkLeg(0, 0, a, LatLon(13.7860, 100.5390), 1500))
+        w2.along(wrong.points, 1.2) { w2.heard.any { it.startsWith("Rerouting") || it.contains("new route") } }
+        assertTrue(w2.heard.any { it.startsWith("Rerouting") || it.contains("new route") })
+        w2.go(g2.state().journey, net, router)
+        assertTrue(g2.state().finished)
+    }
+
     @Test fun addedSongthaewIsUsed() {
         val stops = listOf(CustomStop("Pier", 13.6990, 100.5640), CustomStop("Middle", 13.6890, 100.5610), CustomStop("Temple", 13.6780, 100.5580))
         val n = net.plus(listOf(CustomRoute("x", "Bang Krachao", stops)))

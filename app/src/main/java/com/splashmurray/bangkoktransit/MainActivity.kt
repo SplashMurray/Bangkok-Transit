@@ -115,7 +115,16 @@ private fun Root(m: AppModel) {
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(m.message) { m.message?.let { snack.showSnackbar(it); m.message = null } }
 
-    BackHandler(m.screen != Screen.MAP || m.opened || m.pin != null || m.editing != null || m.to != null) {
+    val activity = context as ComponentActivity
+    // guidance carries on in the background
+    BackHandler(Nav.state != null) { activity.moveTaskToBack(true) }
+    val awake = Nav.state?.finished == false
+    DisposableEffect(awake) {
+        val w = activity.window; val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (awake) w.addFlags(flag)
+        onDispose { w.clearFlags(flag) }
+    }
+    BackHandler(Nav.state == null && (m.screen != Screen.MAP || m.opened || m.pin != null || m.editing != null || m.to != null)) {
         when {
             m.screen != Screen.MAP -> m.screen = Screen.MAP
             m.editing != null -> { m.editing = null; m.screen = Screen.SONGTHAEWS }

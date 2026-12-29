@@ -147,7 +147,8 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
             mp.setMinZoomPreference(6.0)
             mp.uiSettings.apply { isRotateGesturesEnabled = false; isTiltGesturesEnabled = false; isLogoEnabled = false; attributionGravity = Gravity.BOTTOM or Gravity.START }
             mp.addOnMapClickListener { p -> if (m.editing != null) { m.addStop(LatLon(p.latitude, p.longitude)); true } else { m.pin = null; false } }
-            mp.addOnMapLongClickListener { p -> if (m.editing == null) m.dropPin(LatLon(p.latitude, p.longitude)); true }
+            mp.addOnMapLongClickListener { p -> if (m.editing == null && Nav.state == null) m.dropPin(LatLon(p.latitude, p.longitude)); true }
+            mp.addOnCameraMoveStartedListener { why -> if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) Nav.follow = false }
             map = mp
         }
     }
@@ -183,13 +184,13 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
     LaunchedEffect(map, m.flyTo, pb, pt) {
         val mp = map ?: return@LaunchedEffect
         val ps = m.flyTo ?: return@LaunchedEffect
-        delay(250)      // the results panel is still opening; this restarts when its height changes
+        if (Nav.state == null) delay(250)      // the results panel is still opening; this restarts when its height changes
         val side = 40.dpInt()
         val b = LatLngBounds.Builder().apply { ps.forEach { include(LatLng(it.lat, it.lon)) } }
         val spread = ps.maxOf { p -> Geo.metres(p, ps[0]) }
         if (ps.size == 1 || spread < 80) {
             mp.setPadding(0, pt, 0, pb)
-            mp.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(ps[0].lat, ps[0].lon), if (m.flyClose) 17.5 else 15.0))
+            mp.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(ps[0].lat, ps[0].lon), if (m.flyClose) 17.0 else 14.5))
         } else {
             mp.setPadding(0, 0, 0, 0)
             // leave room only if the panels do not already fill the screen

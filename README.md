@@ -7,7 +7,8 @@ An Android route planner for Bangkok covering BTS, MRT, trains, buses, vans, boa
 ## What it does
 
 - Compares routes by speed, number of changes, walking and avoiding traffic
-- Gives turn-by-turn walking directions, with your position shown as you go
+- Gives turn-by-turn walking directions
+- Guides you by voice, with the screen on or off: turns, when to get off, and a new route if you go the wrong way or miss your stop
 - Finds places, stops, streets and sois in English or Thai
 - Accepts plus codes (`PGXR+4Q Bangkok` or the full code) and coordinates, typed or shared from another app
 - Shows and shares the plus code of any point: press and hold the map
@@ -18,6 +19,7 @@ An Android route planner for Bangkok covering BTS, MRT, trains, buses, vans, boa
 - Times are estimates. Most services are published as "every N minutes", so the app assumes you wait half of that. There are no live positions and no traffic data.
 - Walking follows OpenStreetMap streets, paths, footbridges and station exits. It can miss a locked gate, a blocked pavement or something newly built.
 - The feed's soi minibus and suburban routes are often run by songthaews, but the feed doesn't say which vehicle is used.
+- Guidance needs a location signal, so it goes quiet underground until you surface. Voice needs an English text-to-speech voice on the phone.
 - The background map needs a connection. Fares aren't included.
 
 ## How it's put together

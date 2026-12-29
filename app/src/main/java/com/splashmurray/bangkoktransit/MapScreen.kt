@@ -1,9 +1,15 @@
 package com.splashmurray.bangkoktransit
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -70,14 +76,16 @@ fun MapScreen(m: AppModel, locateMe: () -> Unit) {
     val density = LocalDensity.current
     var topH by remember { mutableStateOf(0.dp) }
     var panelH by remember { mutableStateOf(0.dp) }
-    val hasPanel = m.editing != null || m.pin != null || m.planning || m.journeys != null
+    val nav = Nav.state
+    LaunchedEffect(nav, m.router) { if (nav != null) m.adopt(nav) }
+    val hasPanel = nav != null || m.editing != null || m.pin != null || m.planning || m.journeys != null
     Box(Modifier.fillMaxSize()) {
         MapPane(m, if (hasPanel) panelH else 0.dp, topH, Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).onSizeChanged { topH = with(density) { it.height.toDp() } }.statusBarsPadding().padding(12.dp)) {
-            if (m.editing == null) TripCard(m) else EditHint(m)
+            if (nav != null) NavCard(nav) else if (m.editing == null) TripCard(m) else EditHint(m)
         }
         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth()) {
-            SmallFloatingActionButton(locateMe, Modifier.align(Alignment.End).padding(12.dp).then(if (hasPanel) Modifier else Modifier.navigationBarsPadding()),
+            SmallFloatingActionButton({ if (nav != null) { Nav.follow = true; m.adopt(nav) } else locateMe() }, Modifier.align(Alignment.End).padding(12.dp).then(if (hasPanel) Modifier else Modifier.navigationBarsPadding()),
                 containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary) {
                 Icon(Icons.Filled.MyLocation, "My location")
             }
@@ -178,7 +186,9 @@ private fun Panel(m: AppModel, modifier: Modifier) {
             val max: Dp = screen * (if (tall) 0.72f else 0.42f)
             Box(Modifier.heightIn(max = max)) {
                 val e = m.editing; val p = m.pin; val j = m.shown
+                val n = Nav.state
                 when {
+                    n != null -> NavPanel(n)
                     e != null -> Editor(m, e)
                     p != null -> PinCard(m, p)
                     m.planning -> Row(Modifier.fillMaxWidth().padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +243,7 @@ private fun Badges(j: Journey) = FlowRow(horizontalArrangement = Arrangement.spa
 }
 
 @Composable
-private fun Badge(r: Route) = Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(readable(r.color))).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Badge(r: Route) = Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(readable(r.color))).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Icon(icon(r.mode), r.mode.label, Modifier.size(16.dp), tint = Color.White)
     Spacer(Modifier.width(5.dp))
     Text(label(r), color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
@@ -266,6 +276,7 @@ private fun Detail(m: AppModel, j: Journey) {
                 }
                 m.to?.let { t -> IconButton({ openInMaps(c, t.pos) }) { Icon(Icons.Filled.Map, "Open destination in Google Maps") } }
             }
+            StartButton(m)
             Spacer(Modifier.height(8.dp))
         }
         items(j.legs) { l ->
@@ -300,6 +311,26 @@ private fun Detail(m: AppModel, j: Journey) {
             Text("Times are estimates from published frequencies. Traffic and real waits will vary.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
         }
+    }
+}
+
+/** Begins spoken guidance, asking for what it needs first. */
+@Composable
+private fun StartButton(m: AppModel) {
+    val c = LocalContext.current
+    fun can(p: String) = ContextCompat.checkSelfPermission(c, p) == PackageManager.PERMISSION_GRANTED
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (can(Manifest.permission.ACCESS_FINE_LOCATION)) m.navigate(c) else m.message = "Guidance needs precise location to follow you"
+    }
+    Button({
+        val need = buildList {
+            if (!can(Manifest.permission.ACCESS_FINE_LOCATION)) { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION) }
+            // only for the notification; guidance works without it
+            if (Build.VERSION.SDK_INT >= 33 && !can(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (need.isEmpty()) m.navigate(c) else ask.launch(need.toTypedArray())
+    }, Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp)) {
+        Icon(Icons.Filled.Navigation, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Start guidance")
     }
 }
 
@@ -345,7 +376,7 @@ private fun away(p: LatLon, line: List<LatLon>) = line.zipWithNext { a, b ->
     Geo.metres(p.lat, p.lon, a.lat + dy * t, a.lon + (b.lon - a.lon) * t)
 }.min()
 
-private fun turnIcon(t: Turn): ImageVector = when (t) {
+fun turnIcon(t: Turn): ImageVector = when (t) {
     Turn.START -> Icons.AutoMirrored.Filled.DirectionsWalk
     Turn.STRAIGHT -> Icons.Filled.Straight
     Turn.SLIGHT_LEFT -> Icons.Filled.TurnSlightLeft

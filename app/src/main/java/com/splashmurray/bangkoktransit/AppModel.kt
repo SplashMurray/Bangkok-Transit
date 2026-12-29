@@ -171,6 +171,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---- planning
     fun plan() {
         job?.cancel()
+        if (Nav.state != null) return
         opened = false
         val a = from; val b = to; val r = router
         if (a == null || b == null) { journeys = null; shown = null; planning = false; return }
@@ -180,8 +181,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val now = ZonedDateTime.now(BANGKOK)
             val day = leaveAt?.first ?: now.toLocalDate()
             val secs = leaveAt?.second ?: now.toLocalTime().toSecondOfDay()
-            val num = { d: LocalDate -> d.year * 10000 + d.monthValue * 100 + d.dayOfMonth }
-            val q = Query(a.pos, b.pos, num(day), day.dayOfWeek.value - 1, num(day.minusDays(1)), secs, modes)
+            val q = queryAt(a.pos, b.pos, day, secs, modes)
             val js = withContext(Dispatchers.Default) { r.plan(q) }
             tooFar = js.isEmpty() && withContext(Dispatchers.Default) { r.near(a.pos, 1500.0).isEmpty() || r.near(b.pos, 1500.0).isEmpty() }
             journeys = js; shown = js.firstOrNull(); planning = false; trace(shown, r)
@@ -199,10 +199,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         walkJob = viewModelScope.launch { walks = withContext(Dispatchers.Default) { legs.associateWith { r.directions(it) } } }
     }
 
+    /** Brings the map in line with the guidance, which may have found a new route. */
+    fun adopt(s: Guide.State) {
+        shown = s.journey; walks = s.walks; step = s.step; opened = true
+        Nav.dest?.let { if (to == null) to = it }
+        s.pos?.let {
+            me = it
+            if (Nav.follow) { flyClose = !s.riding; flyTo = listOf(it) }
+        }
+    }
+
+    fun navigate(c: Context) {
+        val j = shown; val t = to; val r = router
+        if (j != null && t != null && r != null) Nav.start(c, Nav.Plan(r, j, t, modes))
+    }
+
     fun focus(s: WalkStep) { step = s; flyClose = true; flyTo = s.points }
 
     /** Live position. Moves the dot, but never replans the journey being followed. */
     fun track(p: LatLon) {
+        if (Nav.state != null) return          // the guidance has its own, finer positions
         me = p
         val f = from
         if (to == null && (f == null || f.isMe)) from = Spot("My location", "", p, true)
