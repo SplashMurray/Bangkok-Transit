@@ -175,9 +175,10 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
     val pb = with(density) { bottom.roundToPx() }
     val pt = with(density) { top.roundToPx() }
     LaunchedEffect(map, pb) { map?.uiSettings?.setAttributionMargins(24, 0, 0, pb + 16) }
-    LaunchedEffect(map, m.flyTo) {
+    LaunchedEffect(map, m.flyTo, pb, pt) {
         val mp = map ?: return@LaunchedEffect
         val ps = m.flyTo ?: return@LaunchedEffect
+        delay(250)      // the results panel is still opening; this restarts when its height changes
         val side = 40.dpInt()
         val b = LatLngBounds.Builder().apply { ps.forEach { include(LatLng(it.lat, it.lon)) } }
         val spread = ps.maxOf { p -> Geo.metres(p, ps[0]) }

@@ -45,7 +45,7 @@ import java.util.Locale
 
 fun clock(s: Int): String { val t = ((s % 86400) + 86400) % 86400; return String.format(Locale.ROOT, "%02d:%02d", t / 3600, t / 60 % 60) }
 fun mins(s: Int): String { val m = (s + 30) / 60; return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min" }
-fun dist(m: Int) = if (m < 1000) "${(m + 5) / 10 * 10} m" else String.format(Locale.ROOT, "%.1f km", m / 1000.0)
+fun dist(m: Int) = if (m < 995) "${(m + 5) / 10 * 10} m" else String.format(Locale.ROOT, "%.1f km", m / 1000.0)
 
 fun icon(m: Mode): ImageVector = when (m) {
     Mode.METRO -> Icons.Filled.Subway
@@ -207,7 +207,7 @@ private fun Choices(m: AppModel) {
     LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(js) { j ->
             val on = j === m.shown
-            Surface({ if (on) m.opened = true else m.shown = j }, shape = RoundedCornerShape(16.dp),
+            Surface({ if (on) m.opened = true else m.show(j) }, shape = RoundedCornerShape(16.dp),
                 color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {

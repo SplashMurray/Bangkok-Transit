@@ -174,8 +174,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val js = withContext(Dispatchers.Default) { r.plan(q) }
             tooFar = js.isEmpty() && withContext(Dispatchers.Default) { r.near(a.pos, 1500.0).isEmpty() || r.near(b.pos, 1500.0).isEmpty() }
             journeys = js; shown = js.firstOrNull(); planning = false
-            flyTo = listOf(a.pos, b.pos)
+            flyTo = listOf(a.pos, b.pos) + extent(shown, r.net)
         }
+    }
+
+    /** Every stop used, so the whole trip fits on screen. */
+    private fun extent(j: Journey?, net: Network) = j?.rides.orEmpty().flatMap { l -> (l.fromIx..l.toIx).map { net.stops[l.pattern.stops[it]].pos } }
+
+    fun show(j: Journey) {
+        shown = j
+        val a = from; val b = to; val r = router
+        if (a != null && b != null && r != null) flyTo = listOf(a.pos, b.pos) + extent(j, r.net)
     }
 
     // ---- where things are
