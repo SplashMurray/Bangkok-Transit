@@ -1,6 +1,9 @@
 package com.splashmurray.bangkoktransit
 
+import android.content.Context
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.view.Gravity
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +17,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.splashmurray.bangkoktransit.core.*
+import com.splashmurray.bangkoktransit.core.Network as TransitNetwork
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.camera.CameraPosition
@@ -36,6 +41,8 @@ private const val DARK = "https://tiles.openfreemap.org/styles/dark"
 /** Used when there is no connection: a plain background that routes are still drawn on. */
 private fun plainStyle(dark: Boolean) =
     """{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"${if (dark) "#10181B" else "#EEF1EE"}"}}]}"""
+
+private fun online(c: Context) = (c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null
 
 private fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
 private fun pt(p: LatLon) = JSONArray().put(p.lon).put(p.lat)
@@ -76,7 +83,7 @@ private fun tripFeatures(m: AppModel): List<JSONObject> {
     return out
 }
 
-private fun railFeatures(net: Network) = net.patterns.filter { net.routes[it.route].mode == Mode.METRO }
+private fun railFeatures(net: TransitNetwork) = net.patterns.filter { net.routes[it.route].mode == Mode.METRO }
     .groupBy { it.route }.map { (r, ps) -> ps.maxBy { it.stops.size }.let { line(it.shape.toList(), "c" to hex(net.routes[r].color)) } }
 
 private fun addLayers(style: Style) {
@@ -85,7 +92,7 @@ private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource("rail"))
     style.addSource(GeoJsonSource("trip"))
     style.addLayer(LineLayer("rail", "rail").withProperties(
-        lineColor(color), lineWidth(2.5f), lineOpacity(0.55f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+        lineColor(color), lineWidth(3f), lineOpacity(0.75f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
     style.addLayer(LineLayer("ride-edge", "trip").withFilter(kind("ride")).withProperties(
         lineColor(Color.WHITE), lineWidth(9f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
     style.addLayer(LineLayer("ride", "trip").withFilter(kind("ride")).withProperties(
@@ -140,16 +147,24 @@ fun MapPane(m: AppModel, bottom: Dp, top: Dp, modifier: Modifier = Modifier) {
         }
     }
 
-    // map style, falling back to a plain one when offline and nothing is cached
-    DisposableEffect(map, dark) {
-        val mp = map
+    // The real map when there is a connection (or a cached copy); otherwise a plain background,
+    // swapped for the real one as soon as the phone is back online.
+    var plain by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(map, dark, attempt) {
+        val mp = map ?: return@LaunchedEffect
         style = null
-        val fail = MapView.OnDidFailLoadingMapListener {
-            view.post { if (style == null) mp?.setStyle(Style.Builder().fromJson(plainStyle(dark))) { s -> addLayers(s); style = s } }
+        mp.setStyle(Style.Builder().fromUri(if (dark) DARK else LIGHT)) { s -> addLayers(s); plain = false; style = s }
+        delay(if (online(context)) 12_000 else 2_000)
+        if (style == null) mp.setStyle(Style.Builder().fromJson(plainStyle(dark))) { s -> addLayers(s); plain = true; style = s }
+    }
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val back = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { view.post { if (plain) attempt++ } }
         }
-        view.addOnDidFailLoadingMapListener(fail)
-        mp?.setStyle(Style.Builder().fromUri(if (dark) DARK else LIGHT)) { s -> addLayers(s); style = s }
-        onDispose { view.removeOnDidFailLoadingMapListener(fail) }
+        cm.registerDefaultNetworkCallback(back)
+        onDispose { cm.unregisterNetworkCallback(back) }
     }
 
     val rail = remember(m.router) { m.router?.let { collection(railFeatures(it.net)) } }

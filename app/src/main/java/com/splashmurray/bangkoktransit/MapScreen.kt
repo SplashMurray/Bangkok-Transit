@@ -76,7 +76,7 @@ fun MapScreen(m: AppModel, locateMe: () -> Unit) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).onSizeChanged { topH = with(density) { it.height.toDp() } }.statusBarsPadding().padding(12.dp)) {
             if (m.editing == null) TripCard(m) else EditHint(m)
         }
-        Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth()) {
             SmallFloatingActionButton(locateMe, Modifier.align(Alignment.End).padding(12.dp).then(if (hasPanel) Modifier else Modifier.navigationBarsPadding()),
                 containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary) {
                 Icon(Icons.Filled.MyLocation, "My location")
