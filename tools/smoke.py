@@ -9,7 +9,12 @@ def adb(*a, raw=False):
     r = subprocess.run(['adb', *a], capture_output=True, timeout=120)
     return r.stdout if raw else r.stdout.decode(errors='replace') + r.stderr.decode(errors='replace')
 def sh(c): return adb('shell', c)
-def shot(n): open(f'shots/{n}.png', 'wb').write(adb('exec-out', 'screencap', '-p', raw=True)); print('shot', n, flush=True)
+def shot(n): open(f'shots/{n}.png', 'wb').write(adb('exec-out', 'screencap', '-p', raw=True)); print('shot', n, flush=True); mem(n)
+def mem(tag):
+    m = sh('dumpsys meminfo ' + PKG)
+    pick = [re.sub(r' +', ' ', l.strip()) for l in m.splitlines() if re.match(r' *(Java Heap|Native Heap|Graphics|TOTAL PSS|Views|WebViews):?', l)]
+    top = re.sub(r' +', ' ', ' / '.join(l.strip() for l in sh('dumpsys meminfo -s 2>/dev/null | head -0; ps -A -o RSS,NAME --sort=-RSS | head -6').splitlines()[1:]))
+    print('MEM', tag, pick[:9], '| top', top, '|', re.sub(' +', ' ', sh('cat /proc/meminfo | head -5')).replace('\n', ' '), flush=True)
 def nodes():
     sh('uiautomator dump /sdcard/u.xml')
     x = sh('cat /sdcard/u.xml')
@@ -77,7 +82,8 @@ sh('input keyevent 4'); sh('cmd uimode night yes'); time.sleep(4)
 geo('geo:13.7563,100.5650'); time.sleep(10); shot('10-dark')
 sh('cmd uimode night no'); sh('svc wifi disable'); sh('svc data disable'); sh(f'am force-stop {PKG}'); sh(f'pm clear {PKG}'); 
 sh(f'pm grant {PKG} android.permission.ACCESS_FINE_LOCATION'); geo('geo:13.8000,100.5500'); time.sleep(16); shot('11-offline')
-log = adb('logcat', '-d', '-v', 'time')
+log = adb('logcat', '-d', '-v', 'time', '-b', 'all')
+print('DEATHS'); print('\n'.join(l[:260] for l in log.splitlines() if re.search(r'Watchdog|WATCHDOG|lowmemorykiller|DeadSystem|has died|ANR in|Fatal signal|tombstone|>>> system_server|am_proc_died|am_kill|am_low', l))[-9000:]); print('END DEATHS')
 crash = [l for l in log.splitlines() if 'AndroidRuntime' in l and ('E/' in l)]
 open('shots/log.txt', 'w').write('\n'.join(l for l in log.splitlines() if PKG in l or 'AndroidRuntime' in l or ('Mbgl' in l and 'successful' not in l) or 'bangkok' in l.lower())[-60000:])
 print('CRASHES', crash[:60]); print('PROBLEMS', problems)
