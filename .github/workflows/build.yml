@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", tools/**, .github/workflows/try.yml]
+    paths-ignore: ["**.md", tools/**, .github/workflows/update-streets.yml, .github/workflows/try.yml]
   workflow_dispatch:
   workflow_run:
     workflows: [Update transit data]
